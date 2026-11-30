@@ -7,6 +7,7 @@ import {
   updateTransportBadge,
 } from '../../controller/GameControllerView';
 import { cardRankLabel, cardSuitSymbol, isRedSuit } from './PokerEngine';
+import { renderPokerChipSvg } from './PokerChips';
 import { POKER_CSS } from './PokerStyles';
 import { PokerViewState, decodePokerTelemetry } from './PokerTelemetry';
 
@@ -55,16 +56,16 @@ export class PokerController implements GameControllerView {
           <div style="font-size:11px;color:var(--muted);text-align:center;">KARTU RAHASIAMU</div>
           <div class="pk-ctrl-cards" id="pk-ctrl-cards"></div>
           <div id="pk-ctrl-hand" style="text-align:center;font-size:12px;font-weight:900;color:#6ee7b7;">—</div>
-          <div style="margin-top:auto;display:flex;justify-content:space-between;font-size:12px;font-weight:800;">
+          <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;">
             <span>Chip Kamu:</span>
-            <span id="pk-ctrl-chips" style="color:#fde047;">1000</span>
+            <span class="pk-chip-value">${renderPokerChipSvg('#eab308', '#fef9c3', 18)}<span id="pk-ctrl-chips">1000</span></span>
           </div>
         </div>
 
         <div class="pk-ctrl-panel">
-          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:var(--muted);">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:var(--muted);">
             <span>INFO MEJA</span>
-            <span>POT: <strong id="pk-ctrl-pot" style="color:#fde047;">0</strong></span>
+            <span class="pk-chip-value">${renderPokerChipSvg('#dc2626', '#fee2e2', 16)}<span>POT: <strong id="pk-ctrl-pot">0</strong></span></span>
           </div>
           <div id="pk-ctrl-turn" style="text-align:center;font-size:15px;font-weight:900;margin-top:4px;">Menunggu...</div>
           <div id="pk-ctrl-call-info" style="text-align:center;font-size:12px;color:var(--muted);">—</div>
