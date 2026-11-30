@@ -25,7 +25,7 @@ src/platform/PlatformApp.ts              src/controller/ControllerApp.ts
        └─ send HUD:   sdk.sendTelemetry()       └─ any other game -> DefaultController
 ```
 
-- **Host (`PlatformApp`)**: Manages rooms, QR code join URLs, AI bots (with `easy`, `medium`, `hard`, `god` difficulty levels), and mounts the selected `PlatformGame`.
+- **Host (`PlatformApp`)**: Orchestrates rooms, QR code join URLs, AI bots (with `easy`, `medium`, `hard`, `god` difficulty levels), and mounts the selected `PlatformGame`, delegating UI to modular components (`HubView`, `GameCatalogToolbar`, `RoomLobbyModal`, `PlayersGrid`, `HelpModal`) and game registration to `GameRegistry`.
 - **Controller (`ControllerApp`)**: Handles 2-step room verification, unique Superhero character selection, and dynamically mounts the matching `GameControllerView` when `game_started` is received.
 - **Default Controller (`DefaultController`)**: Any game without a custom controller automatically receives the built-in `DefaultController` featuring **A, B, C, D** action buttons on the right and a switchable **360° Analog Stick / 4-Way Arrow Pad (Up, Down, Left, Right)** on the left.
 
@@ -116,19 +116,20 @@ export class BomberGame implements PlatformGame {
 
 ---
 
-### Step 2: Register the Game in `PlatformApp.ts`
+### Step 2: Register the Game in `GameRegistry.ts`
 
-Open `src/platform/PlatformApp.ts`, import your game class, and add an instance to the `games` array:
+Open `src/platform/GameRegistry.ts`, import your game class, and add an instance to `createPlatformGames()`:
 
 ```ts
 import { BomberGame } from '../games/bomber/BomberGame';
 
-// Inside PlatformApp:
-private games: PlatformGame[] = [
-  new KartGame(),
-  new SpaceDogfightGame(),
-  new BomberGame(), // <-- Add your game here
-];
+export function createPlatformGames(): PlatformGame[] {
+  return [
+    new KartGame(),
+    new SpaceDogfightGame(),
+    new BomberGame(), // <-- Add your game here
+  ];
+}
 ```
 
 At this point, your game is playable in the Hub using `DefaultController` (**A, B, C, D** + **Analog / 4-Way Arrow Pad**).
@@ -330,7 +331,7 @@ mountCardOverlay(container: HTMLElement, onCreateRoom: () => void): void {
 }
 ```
 
-3. `PlatformApp` automatically mounts your overlay inside `.game-card-hover-sheet` (`src/style.css`), which slides up smoothly from the bottom to match its content height on hover and hides again when the pointer leaves the card. Trigger `onCreateRoom()` from the overlay's **Buat Room** button.
+3. `HubView` (`src/platform/HubView.ts`) automatically mounts your overlay inside `.game-card-hover-sheet` (`src/style.css`), which slides up smoothly from the bottom to match its content height on hover and hides again when the pointer leaves the card. Trigger `onCreateRoom()` from the overlay's **Buat Room** button.
 
 ---
 

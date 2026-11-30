@@ -34,7 +34,7 @@ Follow these strict boundary rules on every task in **Gaming Party Platform** so
 When adding or updating a game, restrict your edits strictly to:
 
 1. **Game folder:** `src/games/<your-game-slug>/*` (create new files here).
-2. **Hub registration:** Only the import + `games` array entry in `src/platform/PlatformApp.ts`.
+2. **Hub registration:** Only the import + `createPlatformGames()` entry in `src/platform/GameRegistry.ts`.
 3. **Controller registration (optional):** Only `CONTROLLER_FACTORIES` in `src/controller/ControllerRegistry.ts`.
 4. **Audio registration (optional):** Only `AUDIO_FACTORIES` in `src/audio/AudioRegistry.ts`.
 
