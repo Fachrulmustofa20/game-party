@@ -26,7 +26,7 @@ This platform separates **immutable core infrastructure** (WebRTC P2P + WebSocke
 
 ### Extension Points (WHERE YOU WORK)
 1. **Game Logic & Renderer:** `src/games/<game-slug>/<Name>Game.ts`
-2. **Hub Registration:** `src/platform/PlatformApp.ts` (`games` array)
+2. **Hub Registration:** `src/platform/GameRegistry.ts` (`createPlatformGames()`)
 3. **Custom Controller (Optional):** `src/games/<game-slug>/<Name>Controller.ts` + `src/controller/ControllerRegistry.ts`
 4. **Custom Character View (Optional):** `src/games/<game-slug>/<Name>CharacterView.ts` + `src/sdk/CharacterRegistry.ts`
 5. **Custom Audio Engine (Optional):** `src/games/<game-slug>/<Name>AudioEngine.ts` + `src/audio/AudioRegistry.ts`
@@ -39,7 +39,7 @@ This platform separates **immutable core infrastructure** (WebRTC P2P + WebSocke
 ```text
 [Smartphone Controller]                      [PC Host Screen]
   ControllerApp.ts                             PlatformApp.ts
-   ├─ ControllerRegistry.ts                     ├─ games: PlatformGame[]
+   ├─ ControllerRegistry.ts                     ├─ GameRegistry.ts (createPlatformGames)
    │   ├─ 'nitro-kart-3d' -> KartController     │   ├─ KartGame
    │   └─ default         -> DefaultController  │   ├─ SpaceDogfightGame
    ├─ AudioRegistry.ts                          │   └─ <YourNewGame>
@@ -122,10 +122,10 @@ export class MyNewGame implements PlatformGame {
 }
 ```
 
-### Step 2: Register the Game in `PlatformApp.ts`
-In `src/platform/PlatformApp.ts`:
+### Step 2: Register the Game in `GameRegistry.ts`
+In `src/platform/GameRegistry.ts`:
 1. Import `MyNewGame` from `../games/<game-slug>/<Name>Game`.
-2. Add `new MyNewGame()` to `private games: PlatformGame[] = [...]`.
+2. Add `new MyNewGame()` to the array returned by `createPlatformGames()`.
 
 With just Steps 1–2, your game automatically appears in the Hub, supports PC keyboard P1 + AI bots (`easy`/`medium`/`hard`/`god`), and gives every smartphone player `DefaultController` (`A/B/C/D` + `Analog/Arrow`).
 
@@ -178,7 +178,7 @@ Skip this step if your game does not need custom Web Audio synthesis (it will us
 If your game has pre-room options (such as map, lap count, or mode selection) that should appear when hovering its card in the Hub instead of cluttering the card at rest:
 1. Create `src/games/<game-slug>/<Name>CardOverlay.ts` exporting `mount<Name>CardOverlay(container, game, onCreateRoom)` (see `src/games/kart/KartCardOverlay.ts` as the reference implementation).
 2. Implement `mountCardOverlay(container: HTMLElement, onCreateRoom: () => void): void` on your `PlatformGame` class (`src/sdk/GameSDK.ts`).
-3. `PlatformApp.ts` automatically wraps the rendered content inside `.game-card-hover-sheet` (`src/style.css`), which slides up from the bottom to fit the content height on `.game-card:hover` and slides back down when hover ends. Call `onCreateRoom()` from your overlay's **Buat Room** button.
+3. `HubView.ts` (`src/platform/HubView.ts`) automatically wraps the rendered content inside `.game-card-hover-sheet` (`src/style.css`), which slides up from the bottom to fit the content height on `.game-card:hover` and slides back down when hover ends. Call `onCreateRoom()` from your overlay's **Buat Room** button.
 
 ---
 

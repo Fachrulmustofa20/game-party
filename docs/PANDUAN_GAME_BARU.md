@@ -107,19 +107,20 @@ export class BomberGame implements PlatformGame {
 
 ---
 
-### Langkah 2 — Daftarkan Game ke Hub (`src/platform/PlatformApp.ts`)
+### Langkah 2 — Daftarkan Game ke Hub (`src/platform/GameRegistry.ts`)
 
-Buka `src/platform/PlatformApp.ts`, import class game Anda, lalu tambahkan ke array `this.games`:
+Buka `src/platform/GameRegistry.ts`, import class game Anda, lalu tambahkan ke fungsi `createPlatformGames()`:
 
 ```ts
 import { BomberGame } from '../games/bomber/BomberGame';
 
-// Di dalam class PlatformApp:
-private games: PlatformGame[] = [
-  new KartGame(),
-  new SpaceDogfightGame(),
-  new BomberGame(), // <-- tambahkan di sini
-];
+export function createPlatformGames(): PlatformGame[] {
+  return [
+    new KartGame(),
+    new SpaceDogfightGame(),
+    new BomberGame(), // <-- tambahkan di sini
+  ];
+}
 ```
 
 Sampai tahap ini, game Anda **sudah bisa langsung dimainkan** menggunakan **Default Controller** (`DefaultController`: Analog / Tombol 4 Arah di kiri + tombol `A`, `B`, `C`, `D` di kanan)!
