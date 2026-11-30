@@ -1,6 +1,8 @@
 import { ControllerInputState } from '../../net/BinaryProtocol';
 import { HostSDKContext, PlatformGame, PlatformPlayer } from '../../sdk/GameSDK';
 import { PokerAudioEngine } from './PokerAudioEngine';
+import { renderChipStackHtml } from './PokerChips';
+import { renderPokerDealerHtml } from './PokerDealer';
 import {
   cardRank,
   cardRankLabel,
@@ -83,6 +85,7 @@ export class PokerGame implements PlatformGame {
   private turnTimer = 0;
   private phaseTimer = 0;
   private botTimer = 0;
+  private roundWinnerIds = new Set<string>();
   private logs: string[] = [];
 
   private rafId: number | null = null;
@@ -92,6 +95,12 @@ export class PokerGame implements PlatformGame {
   private inputPrev = new Map<string, ControllerInputState>();
 
   private potEl: HTMLElement | null = null;
+  private potChipsEl: HTMLElement | null = null;
+  private dealerEl: HTMLElement | null = null;
+  private dealerMsgEl: HTMLElement | null = null;
+  private dealLayerEl: HTMLElement | null = null;
+  private tableAreaEl: HTMLElement | null = null;
+  private dealerTimer: number | null = null;
   private phaseEl: HTMLElement | null = null;
   private roundEl: HTMLElement | null = null;
   private commEl: HTMLElement | null = null;
@@ -135,13 +144,18 @@ export class PokerGame implements PlatformGame {
         </div>
 
         <div class="pk-main">
-          <div class="pk-table-area">
+          <div class="pk-table-area" id="pk-table-area">
+            ${renderPokerDealerHtml()}
             <div class="pk-felt">
-              <div class="pk-pot-pill">POT: <span id="pk-pot">0</span> Chip</div>
+              <div class="pk-pot-pill">
+                <span id="pk-pot-chips">${renderChipStackHtml(0, 5, 24)}</span>
+                <span>POT: <span id="pk-pot">0</span> Chip</span>
+              </div>
               <div class="pk-community-row" id="pk-community"></div>
               <div id="pk-banner" style="font-size:13px;font-weight:800;color:#e2e8f0;text-align:center;"></div>
             </div>
             <div class="pk-seats-grid" id="pk-seats"></div>
+            <div class="pk-deal-layer" id="pk-deal-layer" aria-hidden="true"></div>
           </div>
 
           <aside class="pk-sidebar">
@@ -155,6 +169,11 @@ export class PokerGame implements PlatformGame {
     `;
 
     this.potEl = container.querySelector('#pk-pot');
+    this.potChipsEl = container.querySelector('#pk-pot-chips');
+    this.dealerEl = container.querySelector('#pk-dealer');
+    this.dealerMsgEl = container.querySelector('#pk-dealer-msg');
+    this.dealLayerEl = container.querySelector('#pk-deal-layer');
+    this.tableAreaEl = container.querySelector('#pk-table-area');
     this.phaseEl = container.querySelector('#pk-phase');
     this.roundEl = container.querySelector('#pk-round');
     this.commEl = container.querySelector('#pk-community');
@@ -207,6 +226,7 @@ export class PokerGame implements PlatformGame {
     }
 
     this.round += 1;
+    this.roundWinnerIds.clear();
     this.deck = createShuffledDeck();
     this.community = [];
     this.pot = 0;
@@ -237,6 +257,8 @@ export class PokerGame implements PlatformGame {
 
     this.turnIdx = this.nextSeatIndex(bbIdx, (s) => !s.folded && !s.allIn);
     this.turnTimer = TURN_SECONDS;
+    this.triggerDealerShuffle('Mengocok & membagikan kartu...', 1150);
+    this.animateDealToSeats();
     this.botTimer = 0.9 + Math.random() * 0.6;
     this.audio.playDeal();
     this.pushLog(`Ronde ${this.round} dimulai! Kartu dibagikan.`);
@@ -435,11 +457,16 @@ export class PokerGame implements PlatformGame {
     const inHand = this.seats.filter((s) => !s.folded);
     if (inHand.length <= 1) {
       const winner = inHand[0] ?? this.seats[0];
-      winner.chips += this.pot;
+      const wonPot = this.pot;
+      winner.chips += wonPot;
+      this.roundWinnerIds = new Set([winner.player.id]);
       this.audio.playWin();
-      this.pushLog(`${winner.player.name} menang ${this.pot} chip (lawan Fold)!`);
+      this.pushLog(`${winner.player.name} menang ${wonPot} chip (lawan Fold)!`);
       if (this.bannerEl) {
-        this.bannerEl.textContent = `🏆 ${winner.player.name} memenangkan ${this.pot} chip!`;
+        this.bannerEl.textContent = `🏆 ${winner.player.name} memenangkan ${wonPot} chip!`;
+      }
+      if (this.dealerMsgEl) {
+        this.dealerMsgEl.textContent = `🏆 ${winner.player.name} menang ${wonPot} chip!`;
       }
       this.phase = 'showdown';
       this.phaseTimer = SHOWDOWN_SECONDS;
@@ -471,18 +498,22 @@ export class PokerGame implements PlatformGame {
       this.phase = 'flop';
       this.community.push(this.deck.pop()!, this.deck.pop()!, this.deck.pop()!);
       this.audio.playDeal();
+      this.triggerDealerShuffle('Membagikan 3 kartu Flop!', 750);
       this.pushLog('Flop dibuka (3 kartu).');
     } else if (this.phase === 'flop') {
       this.phase = 'turn';
       this.community.push(this.deck.pop()!);
       this.audio.playDeal();
+      this.triggerDealerShuffle('Membuka kartu Turn!', 650);
       this.pushLog('Turn dibuka (kartu ke-4).');
     } else if (this.phase === 'turn') {
       this.phase = 'river';
       this.community.push(this.deck.pop()!);
       this.audio.playDeal();
+      this.triggerDealerShuffle('Membuka kartu River!', 650);
       this.pushLog('River dibuka (kartu ke-5).');
     } else if (this.phase === 'river') {
+      if (this.dealerMsgEl) this.dealerMsgEl.textContent = 'Showdown! Cek kartu terbaik!';
       this.resolveShowdown(inHand);
       return;
     }
@@ -519,12 +550,16 @@ export class PokerGame implements PlatformGame {
       if (remainder > 0) remainder--;
     }
 
+    this.roundWinnerIds = new Set(winners.map((w) => w.seat.player.id));
     this.audio.playWin();
     const names = winners.map((w) => w.seat.player.name).join(' & ');
     const handName = winners[0].evalRes.name;
     this.pushLog(`Showdown: ${names} menang ${this.pot} chip (${handName})!`);
     if (this.bannerEl) {
       this.bannerEl.textContent = `🏆 ${names} menang ${this.pot} chip • ${handName}!`;
+    }
+    if (this.dealerMsgEl) {
+      this.dealerMsgEl.textContent = `🏆 ${names} menang (${handName})!`;
     }
   }
 
@@ -602,8 +637,81 @@ export class PokerGame implements PlatformGame {
     return `<div class="${cls} ${red}"><span class="pk-card-rank">${r}</span><span class="pk-card-suit">${s}</span></div>`;
   }
 
+  private getSeatPositionPct(idx: number, total: number): { leftPct: number; topPct: number } {
+    const angleDeg =
+      total === 1
+        ? 90
+        : total === 2
+        ? idx === 0
+          ? 180
+          : 0
+        : -44 + (idx / (total - 1)) * 268;
+    const rad = (angleDeg * Math.PI) / 180;
+    return {
+      leftPct: 50 + 40.5 * Math.cos(rad),
+      topPct: 55 + 34.5 * Math.sin(rad),
+    };
+  }
+
+  private animateDealToSeats(): void {
+    const layer = this.dealLayerEl;
+    const area = this.tableAreaEl;
+    if (!layer || !area) return;
+
+    layer.innerHTML = '';
+    const w = area.clientWidth;
+    const h = area.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    const total = this.seats.length;
+    const activeIndices = this.seats
+      .map((s, idx) => (s.chips > 0 ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    let seq = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const idx of activeIndices) {
+        const { leftPct, topPct } = this.getSeatPositionPct(idx, total);
+        const dx = ((leftPct - 50) / 100) * w;
+        const dy = ((topPct - 13) / 100) * h;
+        const card = document.createElement('div');
+        card.className = 'pk-flying-deal-card';
+        card.textContent = '♠';
+        card.style.opacity = '0';
+        layer.appendChild(card);
+
+        const delay = 180 + seq * 75;
+        const rot = (leftPct < 50 ? -1 : 1) * (18 + pass * 14);
+        const anim = card.animate(
+          [
+            { transform: 'translate(0px, 0px) scale(0.7) rotate(0deg)', opacity: 0 },
+            { transform: 'translate(0px, 10px) scale(1) rotate(0deg)', opacity: 1, offset: 0.15 },
+            {
+              transform: `translate(${Math.round(dx * 0.92)}px, ${Math.round(dy * 0.92)}px) scale(1.04) rotate(${rot}deg)`,
+              opacity: 1,
+              offset: 0.85,
+            },
+            {
+              transform: `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(0.85) rotate(${rot}deg)`,
+              opacity: 0,
+            },
+          ],
+          {
+            duration: 420,
+            delay,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards',
+          }
+        );
+        anim.onfinish = () => card.remove();
+        seq += 1;
+      }
+    }
+  }
+
   private renderHud(): void {
     if (this.potEl) this.potEl.textContent = String(this.pot);
+    if (this.potChipsEl) this.potChipsEl.innerHTML = renderChipStackHtml(this.pot, 5, 24);
     if (this.roundEl) this.roundEl.textContent = `Ronde ${this.round}`;
     if (this.phaseEl) {
       const labels: Record<PokerPhase, string> = {
@@ -623,19 +731,38 @@ export class PokerGame implements PlatformGame {
       this.commEl.innerHTML = slots.join('');
     }
 
-    if (this.bannerEl && this.phase !== 'showdown') {
-      const active = this.turnIdx >= 0 ? this.seats[this.turnIdx] : null;
-      this.bannerEl.textContent = active
-        ? `Giliran ${active.player.name} (${Math.ceil(this.turnTimer)}d) • Taruhan meja: ${this.currentBet}`
-        : '';
+    if (this.bannerEl) {
+      const isWinnerBanner = this.phase === 'showdown' && this.roundWinnerIds.size > 0;
+      this.bannerEl.classList.toggle('pk-banner-winner', isWinnerBanner);
+      if (this.phase !== 'showdown') {
+        const active = this.turnIdx >= 0 ? this.seats[this.turnIdx] : null;
+        this.bannerEl.textContent = active
+          ? `Giliran ${active.player.name} (${Math.ceil(this.turnTimer)}d) • Taruhan meja: ${this.currentBet}`
+          : '';
+      }
     }
 
     if (this.seatsEl) {
       const showAll = this.phase === 'showdown' || this.phase === 'gameover';
+      const total = this.seats.length;
       this.seatsEl.innerHTML = this.seats
         .map((s, idx) => {
+          const pos = this.getSeatPositionPct(idx, total);
+          const leftPct = pos.leftPct.toFixed(2);
+          const topPct = pos.topPct.toFixed(2);
+
+          const isWinner = this.phase === 'showdown' && this.roundWinnerIds.has(s.player.id);
           const isTurn = idx === this.turnIdx && this.phase !== 'showdown' && this.phase !== 'gameover';
-          const cls = s.chips <= 0 && s.folded ? 'out' : s.folded ? 'folded' : isTurn ? 'turn' : '';
+          const cls =
+            s.chips <= 0 && s.folded
+              ? 'out'
+              : s.folded
+              ? 'folded'
+              : isWinner
+              ? 'winner'
+              : isTurn
+              ? 'turn'
+              : '';
           const cardsHtml =
             s.hole.length === 2
               ? s.hole.map((c) => this.renderCardHtml(c, true, !showAll || s.folded)).join('')
@@ -645,14 +772,14 @@ export class PokerGame implements PlatformGame {
               ? evaluateBestHand([...s.hole, ...this.community]).name
               : s.lastAction || 'Menunggu';
           return `
-            <div class="pk-seat ${cls}">
+            <div class="pk-seat ${cls}" style="left:${leftPct}%;top:${topPct}%;">
               <div class="pk-seat-top">
                 <span style="width:10px;height:10px;border-radius:50%;background:${s.player.color};flex-shrink:0;"></span>
                 <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">P${s.player.slot + 1} ${s.player.name}</span>
-                ${idx === this.dealerIdx ? '<span class="pk-badge dealer">D</span>' : ''}
+                ${isWinner ? '<span class="pk-badge winner">🏆 MENANG</span>' : idx === this.dealerIdx ? '<span class="pk-badge dealer">D</span>' : ''}
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-                <span style="color:#fde047;font-weight:800;">${s.chips} chip</span>
+                <span class="pk-chip-value">${renderChipStackHtml(s.chips, 3, 18)}<span>${s.chips}</span></span>
                 <span style="color:#94a3b8;font-size:11px;">${evalName}</span>
               </div>
               <div class="pk-mini-cards">${cardsHtml}</div>
@@ -669,7 +796,28 @@ export class PokerGame implements PlatformGame {
     }
   }
 
+  private triggerDealerShuffle(message: string, durationMs = 1000): void {
+    if (this.dealerMsgEl) this.dealerMsgEl.textContent = message;
+    if (!this.dealerEl) return;
+    this.dealerEl.classList.remove('shuffling');
+    void this.dealerEl.offsetWidth;
+    this.dealerEl.classList.add('shuffling');
+    if (this.dealerTimer !== null) window.clearTimeout(this.dealerTimer);
+    this.dealerTimer = window.setTimeout(() => {
+      this.dealerEl?.classList.remove('shuffling');
+      if (this.dealerMsgEl && this.phase !== 'showdown' && this.phase !== 'gameover') {
+        this.dealerMsgEl.textContent = 'Silakan pasang taruhan!';
+      }
+      this.dealerTimer = null;
+    }, durationMs);
+  }
+
   unmount(): void {
+    if (this.dealerTimer !== null) {
+      window.clearTimeout(this.dealerTimer);
+      this.dealerTimer = null;
+    }
+    if (this.dealLayerEl) this.dealLayerEl.innerHTML = '';
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
