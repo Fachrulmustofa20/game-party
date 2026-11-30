@@ -1,5 +1,11 @@
 import QRCode from 'qrcode';
 import { Plus, RefreshCw, createElement } from 'lucide';
+import {
+  GameCatalogQuery,
+  GameCatalogToolbarHandle,
+  filterAndSortGames,
+  mountGameCatalogToolbar,
+} from './GameCatalogToolbar';
 import { ControllerInputState } from '../net/BinaryProtocol';
 import { ConnectedPlayer, HostNetworkManager } from '../net/HostNetworkManager';
 import { BotLevel, HostSDKContext, PlatformGame, PlatformPlayer } from '../sdk/GameSDK';
@@ -56,6 +62,8 @@ export class PlatformApp {
     new MiniGolfGame(),
   ];
   private selectedGame: PlatformGame = this.games[0];
+  private catalogQuery: GameCatalogQuery = { search: '', filter: 'all', sort: 'default' };
+  private catalogToolbar: GameCatalogToolbarHandle | null = null;
 
   private qrCanvas: HTMLCanvasElement | null = null;
   private roomCodeEl: HTMLElement | null = null;
@@ -321,10 +329,11 @@ export class PlatformApp {
 
         <main class="hub-main" style="max-width:1360px;width:100%;margin:0 auto;">
           <div>
-            <div class="section-header" style="margin-bottom:14px;">
+            <div class="section-header" style="margin-bottom:12px;">
               <h2 class="section-title">Pilih Game</h2>
-              <span style="font-size:12px;color:var(--muted);">Klik tombol Buat Room &amp; Main di game yang ingin dimainkan</span>
+              <span id="hub-games-count" style="font-size:12px;color:var(--muted);">Klik tombol Buat Room &amp; Main di game yang ingin dimainkan</span>
             </div>
+            <div id="hub-toolbar-root"></div>
             <div class="games-grid" id="games-grid"></div>
           </div>
         </main>
@@ -346,8 +355,45 @@ export class PlatformApp {
       this.showHelpModal();
     });
 
-    const gamesGrid = this.root.querySelector('#games-grid')!;
-    for (const game of this.games) {
+    const toolbarRoot = this.root.querySelector('#hub-toolbar-root') as HTMLElement | null;
+    this.catalogToolbar = toolbarRoot
+      ? mountGameCatalogToolbar(toolbarRoot, this.catalogQuery, (next) => {
+          this.catalogQuery = next;
+          this.renderGamesGrid();
+        })
+      : null;
+
+    this.renderGamesGrid();
+  }
+
+  private renderGamesGrid(): void {
+    const gamesGrid = this.root.querySelector('#games-grid');
+    if (!gamesGrid) return;
+    gamesGrid.innerHTML = '';
+
+    const sorted = filterAndSortGames(this.games, this.catalogQuery);
+
+    const countEl = this.root.querySelector('#hub-games-count');
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${sorted.length} dari ${this.games.length} game`;
+    }
+
+    if (sorted.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'hub-empty-state';
+      empty.innerHTML = `
+        <div style="font-size:15px;font-weight:800;color:var(--text);">Tidak ada game yang cocok</div>
+        <div style="font-size:12px;">Coba ubah kata kunci pencarian atau reset filter.</div>
+        <button type="button" id="btn-reset-game-filter" class="btn btn-secondary" style="padding:8px 14px;font-size:12px;">Reset Filter</button>
+      `;
+      empty.querySelector('#btn-reset-game-filter')?.addEventListener('click', () => {
+        this.catalogToolbar?.reset();
+      });
+      gamesGrid.appendChild(empty);
+      return;
+    }
+
+    for (const game of sorted) {
       const card = document.createElement('div');
       card.className = 'game-card';
 
