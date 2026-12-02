@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GolfHoleDef } from './GolfCourses';
 import {
   GOLF_BALL_RADIUS,
+  GOLF_CUP_RADIUS,
   GOLF_MAX_PARTICLES,
   GolfBallState,
   GolfHazardType,
@@ -458,14 +459,14 @@ export class MiniGolfRenderer {
   private addHoleAndFlag(hole: GolfHoleDef): void {
     const palette = hole.palette;
     const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.52, 0.52, 0.06, 28),
+      new THREE.CylinderGeometry(GOLF_CUP_RADIUS, GOLF_CUP_RADIUS, 0.06, 28),
       new THREE.MeshBasicMaterial({ color: palette.hole })
     );
     cup.position.set(hole.hole.x, 0.03, hole.hole.z);
     this.scene.add(cup);
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.52, 0.68, 32),
+      new THREE.RingGeometry(GOLF_CUP_RADIUS, GOLF_CUP_RADIUS + 0.16, 32),
       new THREE.MeshBasicMaterial({
         color: palette.flag,
         transparent: true,
@@ -741,8 +742,9 @@ export class MiniGolfRenderer {
       const positions = visual.aimLine.geometry.getAttribute(
         'position'
       ) as THREE.BufferAttribute;
-      const dx = Math.cos(player.aim) * 3.2;
-      const dz = Math.sin(player.aim) * 3.2;
+      const len = 5.0 + Math.max(0, Math.min(1, player.chargePower)) * 3.5;
+      const dx = Math.cos(player.aim) * len;
+      const dz = Math.sin(player.aim) * len;
       positions.setXYZ(0, player.x, 0.28, player.z);
       positions.setXYZ(1, player.x + dx, 0.28, player.z + dz);
       positions.needsUpdate = true;

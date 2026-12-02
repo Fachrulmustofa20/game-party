@@ -12,6 +12,7 @@ import { GOLF_HOLES, GolfHoleDef } from './GolfCourses';
 import {
   aimTowards,
   GOLF_MAX_CHARGE_SECONDS,
+  GolfBallState,
   normalizeAngle,
 } from './MiniGolfState';
 import { decodeGolfTelemetry, GolfViewState } from './MiniGolfTelemetry';
@@ -46,6 +47,7 @@ export class MiniGolfController implements GameControllerView {
   private shotLockUntil = 0;
   private cancelPulseUntil = 0;
   private cancelHeld = false;
+  private prevBallState: GolfBallState = 'aiming';
 
   private statusBadgeEl: HTMLElement | null = null;
   private courseEl: HTMLElement | null = null;
@@ -127,6 +129,7 @@ export class MiniGolfController implements GameControllerView {
     this.shotLockUntil = 0;
     this.cancelPulseUntil = 0;
     this.cancelHeld = false;
+    this.prevBallState = 'aiming';
     this.dialPointerId = null;
 
     container.innerHTML = `
@@ -256,6 +259,28 @@ export class MiniGolfController implements GameControllerView {
         this.holeAimSynced = true;
       }
     }
+
+    if (
+      this.prevBallState === 'rolling' &&
+      this.view.ballState === 'aiming' &&
+      this.view.phase === 'playing'
+    ) {
+      const own = this.view.blips.find(
+        (blip) => blip.slot === (this.ctx?.slot ?? 0)
+      );
+      if (own) {
+        const bounds = this.holeDef.bounds;
+        const w = bounds.maxX - bounds.minX;
+        const d = bounds.maxZ - bounds.minZ;
+        const ballX = bounds.minX + (own.x / 255) * w;
+        const ballZ = bounds.minZ + (own.z / 255) * d;
+        this.aim = aimTowards(
+          { x: ballX, z: ballZ },
+          this.holeDef.hole
+        );
+      }
+    }
+    this.prevBallState = this.view.ballState;
     if (
       this.view.phase !== 'playing' ||
       this.view.ballState === 'rolling' ||

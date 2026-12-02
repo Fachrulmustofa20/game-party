@@ -12,6 +12,9 @@ import {
 } from './MiniGolfState';
 import { GolfHoleDef, GolfZone } from './GolfCourses';
 
+const CUP_FUNNEL_RADIUS = 1.45;
+const CUP_FUNNEL_PULL = 5.5;
+
 export interface GolfPhysicsEvent {
   type: 'bounce' | 'stop' | 'holed' | 'hazard';
   x: number;
@@ -58,6 +61,24 @@ function applyWind(hole: GolfHoleDef, ball: GolfBall, dt: number): void {
     if (!pointInZone(zone, ball.x, ball.z)) continue;
     ball.vx += (zone.forceX ?? 0) * dt;
     ball.vz += (zone.forceZ ?? 0) * dt;
+  }
+}
+
+function applyCupInfluence(hole: GolfHoleDef, ball: GolfBall, dt: number): void {
+  const dx = hole.hole.x - ball.x;
+  const dz = hole.hole.z - ball.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0.0001) return;
+  const nx = dx / dist;
+  const nz = dz / dist;
+  const speed = Math.hypot(ball.vx, ball.vz);
+  if (dist <= GOLF_HOLE_RADIUS) {
+    const vn = ball.vx * nx + ball.vz * nz;
+    ball.vx += (nx * CUP_FUNNEL_PULL - vn * nx) * dt * 5;
+    ball.vz += (nz * CUP_FUNNEL_PULL - vn * nz) * dt * 5;
+  } else if (dist <= CUP_FUNNEL_RADIUS && speed <= GOLF_CAPTURE_SPEED * 1.7) {
+    ball.vx += nx * CUP_FUNNEL_PULL * dt;
+    ball.vz += nz * CUP_FUNNEL_PULL * dt;
   }
 }
 
@@ -208,6 +229,7 @@ export function stepGolfBall(
   }
 
   applyWind(hole, ball, dt);
+  applyCupInfluence(hole, ball, dt);
 
   const speedBefore = Math.hypot(ball.vx, ball.vz);
   const friction = frictionAt(hole, ball.x, ball.z);
@@ -225,6 +247,8 @@ export function stepGolfBall(
     ball.vz = (ball.vz / rawSpeed) * speedCap;
   }
 
+  const prevX = ball.x;
+  const prevZ = ball.z;
   ball.x += ball.vx * dt;
   ball.z += ball.vz * dt;
 
@@ -259,7 +283,20 @@ export function stepGolfBall(
   const holeDz = ball.z - hole.hole.z;
   const holeDist = Math.hypot(holeDx, holeDz);
   const speed = Math.hypot(ball.vx, ball.vz);
-  if (holeDist <= GOLF_HOLE_RADIUS && speed <= GOLF_CAPTURE_SPEED) {
+  const crossedHole =
+    holeDist <= GOLF_HOLE_RADIUS ||
+    segmentHitsCircle(
+      prevX,
+      prevZ,
+      ball.x,
+      ball.z,
+      hole.hole.x,
+      hole.hole.z,
+      GOLF_HOLE_RADIUS
+    );
+  if (crossedHole && speed <= GOLF_CAPTURE_SPEED) {
+    ball.x = hole.hole.x;
+    ball.z = hole.hole.z;
     ball.vx = 0;
     ball.vz = 0;
     events.push({ type: 'holed', x: hole.hole.x, z: hole.hole.z });
