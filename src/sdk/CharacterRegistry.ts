@@ -5,6 +5,7 @@ import { KartCharacterView } from '../games/kart/KartCharacterView';
 import { PacCharacterView } from '../games/pacman/PacCharacterView';
 import { SerpentCharacterView } from '../games/snake/SerpentCharacterView';
 import { LudoCharacterView } from '../games/ludo/LudoCharacterView';
+import { StumbleCharacterView } from '../games/stumble/StumbleCharacterView';
 
 export type { CharacterOption, GameCharacterView };
 
@@ -19,6 +20,7 @@ const CHARACTER_VIEW_FACTORIES: Record<string, () => GameCharacterView> = {
   'neon-serpent': () => new SerpentCharacterView(),
   'pacman-ghost-hunt': () => new PacCharacterView(),
   'ludo-3d': () => new LudoCharacterView(),
+  'stumble-guys-3d': () => new StumbleCharacterView(),
 };
 
 export function createCharacterViewForGame(gameId: string | null | undefined): GameCharacterView {

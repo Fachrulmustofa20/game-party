@@ -2,6 +2,7 @@ import { PlatformGame } from '../sdk/GameSDK';
 import { KART_CHARACTERS, getKartCharacter } from '../sdk/KartCharacters';
 import { SNAKE_CHARACTERS, getSnakeCharacter } from '../sdk/SnakeColors';
 import { SPACE_CHARACTERS, getSpaceCharacter } from '../sdk/SpaceCharacters';
+import { STUMBLE_CHARACTERS, getStumbleCharacter } from '../sdk/StumbleCharacters';
 import { BomberGame } from '../games/bomber/BomberGame';
 import { SpaceDogfightGame } from '../games/dogfight/SpaceDogfightGame';
 import { KartGame } from '../games/kart/KartGame';
@@ -11,6 +12,7 @@ import { MiniGolfGame } from '../games/minigolf/MiniGolfGame';
 import { PacGame } from '../games/pacman/PacGame';
 import { PokerGame } from '../games/poker/PokerGame';
 import { NeonSerpentGame } from '../games/snake/NeonSerpentGame';
+import { StumbleGame } from '../games/stumble/StumbleGame';
 
 export const BOT_COLORS: ReadonlyArray<string> = [
   '#ff4d4d',
@@ -36,12 +38,14 @@ export function createPlatformGames(): PlatformGame[] {
     new LudoGame(),
     new BomberGame(),
     new MiniGolfGame(),
+    new StumbleGame(),
   ];
 }
 
 export function getActiveRoster(gameId: string): ReadonlyArray<{ id: string; name: string }> {
   if (gameId === 'space-dogfight-2p') return SPACE_CHARACTERS;
   if (gameId === 'neon-serpent') return SNAKE_CHARACTERS;
+  if (gameId === 'stumble-guys-3d') return STUMBLE_CHARACTERS;
   return KART_CHARACTERS;
 }
 
@@ -52,5 +56,6 @@ export function getCharacterDisplayName(
 ): string {
   if (gameId === 'space-dogfight-2p') return getSpaceCharacter(characterId, slot).name;
   if (gameId === 'neon-serpent') return getSnakeCharacter(characterId, slot).name;
+  if (gameId === 'stumble-guys-3d') return getStumbleCharacter(characterId, slot).name;
   return getKartCharacter(characterId, slot).name;
 }

@@ -6,6 +6,7 @@ import { PokerController } from '../games/poker/PokerController';
 import { LudoController } from '../games/ludo/LudoController';
 import { BomberController } from '../games/bomber/BomberController';
 import { MiniGolfController } from '../games/minigolf/MiniGolfController';
+import { StumbleController } from '../games/stumble/StumbleController';
 import { DefaultController } from './DefaultController';
 import { GameControllerView } from './GameControllerView';
 
@@ -23,6 +24,7 @@ const CONTROLLER_FACTORIES: Record<string, () => GameControllerView> = {
   'ludo-3d': () => new LudoController(),
   'bomber-party': () => new BomberController(),
   'minigolf-3d': () => new MiniGolfController(),
+  'stumble-guys-3d': () => new StumbleController(),
 };
 
 export function createControllerForGame(gameId: string | null): GameControllerView {
