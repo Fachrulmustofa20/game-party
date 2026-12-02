@@ -660,7 +660,7 @@ export class MiniGolfGame implements PlatformGame {
       if (isLocal) {
         const steer = Math.max(-1, Math.min(1, input.steer));
         if (Math.abs(steer) > 0.1) {
-          state.aim = normalizeAngle(state.aim + steer * 2.6 * dt);
+          state.aim = normalizeAngle(state.aim + steer * 1.7 * dt);
         }
       } else {
         state.aim = normalizeAngle(input.steer * Math.PI);
@@ -766,6 +766,12 @@ export class MiniGolfGame implements PlatformGame {
     state.chargeStart = -1;
     state.chargePower = 0;
     state.inputPrev = null;
+    if (!state.player.isBot) {
+      state.aim = aimTowards(
+        { x: state.ball.x, z: state.ball.z },
+        this.def.hole
+      );
+    }
     const hazard: GolfHazardType = event.hazard ?? 'water';
     if (hazard === 'lava') {
       this.audio.playLava();
@@ -817,6 +823,12 @@ export class MiniGolfGame implements PlatformGame {
       state.ballState = 'aiming';
       state.chargeStart = -1;
       state.chargePower = 0;
+      if (!state.player.isBot) {
+        state.aim = aimTowards(
+          { x: state.ball.x, z: state.ball.z },
+          this.def.hole
+        );
+      }
       if (state.player.isBot) {
         state.botNextShotAt =
           this.gameTime + botDelay(state.player.botLevel ?? 'medium');

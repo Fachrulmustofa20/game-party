@@ -14,24 +14,24 @@ export interface BotShotPlan {
 }
 
 const AIM_ERROR: Record<BotLevel, number> = {
-  easy: 0.16,
-  medium: 0.075,
-  hard: 0.032,
-  god: 0.012,
+  easy: 0.22,
+  medium: 0.12,
+  hard: 0.06,
+  god: 0.03,
 };
 
 const POWER_ERROR: Record<BotLevel, number> = {
-  easy: 0.2,
-  medium: 0.11,
-  hard: 0.055,
-  god: 0.02,
+  easy: 0.26,
+  medium: 0.17,
+  hard: 0.1,
+  god: 0.05,
 };
 
 export function botDelay(level: BotLevel): number {
-  if (level === 'easy') return 2.1 + Math.random() * 1.4;
-  if (level === 'hard') return 0.85 + Math.random() * 0.55;
-  if (level === 'god') return 0.5 + Math.random() * 0.4;
-  return 1.35 + Math.random() * 0.9;
+  if (level === 'easy') return 2.6 + Math.random() * 1.8;
+  if (level === 'hard') return 1.2 + Math.random() * 0.8;
+  if (level === 'god') return 0.8 + Math.random() * 0.6;
+  return 1.8 + Math.random() * 1.2;
 }
 
 function dist(a: Vec2, b: Vec2): number {
@@ -115,10 +115,10 @@ export function planBotShot(
   const aimError = AIM_ERROR[level];
   aim += (Math.random() * 2 - 1) * aimError;
 
-  if (level === 'easy' && Math.random() < 0.22) {
-    aim += (Math.random() * 2 - 1) * 0.55;
-  } else if (level === 'medium' && Math.random() < 0.07) {
-    aim += (Math.random() * 2 - 1) * 0.25;
+  if (level === 'easy' && Math.random() < 0.3) {
+    aim += (Math.random() * 2 - 1) * 0.7;
+  } else if (level === 'medium' && Math.random() < 0.12) {
+    aim += (Math.random() * 2 - 1) * 0.35;
   }
 
   const powerError = POWER_ERROR[level];
