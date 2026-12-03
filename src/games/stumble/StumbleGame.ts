@@ -56,6 +56,7 @@ export class StumbleGame implements PlatformGame {
   private roundBannerEl: HTMLElement | null = null;
   private centerBanner: HTMLElement | null = null;
   private podiumOverlay: HTMLElement | null = null;
+  private skipBtn: HTMLButtonElement | null = null;
   private viewportCells: Array<{
     root: HTMLElement;
     rankEl: HTMLElement;
@@ -181,6 +182,7 @@ export class StumbleGame implements PlatformGame {
 
     this.buildOverlayUI(container);
     this.updateRoundBanner();
+    this.updateSkipButtonVisibility();
     this.rebuildViewportHUD();
 
     window.addEventListener('resize', this.handleResize);
@@ -218,6 +220,14 @@ export class StumbleGame implements PlatformGame {
     };
     toolbar.appendChild(viewBtn);
 
+    const skipBtn = document.createElement('button');
+    skipBtn.textContent = 'Skip AI → Winner';
+    skipBtn.style.cssText =
+      'display:none;padding:7px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.7);background:rgba(234,179,8,0.92);color:#0f172a;font-weight:900;font-size:12px;cursor:pointer;';
+    skipBtn.onclick = () => this.skipToWinner();
+    toolbar.appendChild(skipBtn);
+    this.skipBtn = skipBtn;
+
     const exitBtn = document.createElement('button');
     exitBtn.textContent = 'Exit to Hub';
     exitBtn.style.cssText =
@@ -240,6 +250,69 @@ export class StumbleGame implements PlatformGame {
       'display:none;position:absolute;inset:0;z-index:35;background:rgba(15,23,42,0.82);backdrop-filter:blur(8px);align-items:center;justify-content:center;flex-direction:column;gap:16px;color:#fff;';
     container.appendChild(podium);
     this.podiumOverlay = podium;
+  }
+
+  private updateSkipButtonVisibility(): void {
+    if (!this.skipBtn) return;
+    const activeHumans = this.racers.filter((r) => !r.eliminated && !r.isBot);
+    const isFinalComplete = this.roundEnded && this.currentRound === 3;
+    this.skipBtn.style.display = activeHumans.length === 0 && !isFinalComplete ? 'block' : 'none';
+  }
+
+  private skipToWinner(): void {
+    const active = this.racers.filter((r) => !r.eliminated);
+    if (active.length === 0) return;
+
+    this.currentRound = 3;
+    this.roundEnded = true;
+    this.roundTransitionTimer = 0;
+    this.finishGraceTimer = 0;
+    if (this.centerBanner) this.centerBanner.style.display = 'none';
+
+    const sortedActive = [...active].sort((a, b) => {
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      if (Math.abs(b.progress - a.progress) > 0.001) return b.progress - a.progress;
+      return Math.random() - 0.5;
+    });
+
+    sortedActive.forEach((r, idx) => {
+      if (idx > 0) r.eliminated = true;
+    });
+
+    const winner = sortedActive[0];
+    this.updateRoundBanner();
+    this.updateSkipButtonVisibility();
+
+    if (this.podiumOverlay) {
+      this.podiumOverlay.innerHTML = `
+        <div style="font-size:38px;font-weight:900;color:#facc15;letter-spacing:1px;">CHAMPION CROWNED!</div>
+        <div style="font-size:13px;font-weight:700;color:#94a3b8;">AI vs AI Skipped</div>
+        <div style="font-size:20px;font-weight:800;color:#fff;">Winner: <span style="color:${winner.color};">${winner.name}</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px;min-width:320px;">
+          ${sortedActive
+            .map(
+              (r, idx) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,0.1);border-left:5px solid ${r.color};">
+              <span style="font-weight:800;">#${idx + 1} ${r.name}</span>
+              <span style="color:${idx === 0 ? '#fde047' : '#f87171'};font-weight:800;">${idx === 0 ? 'CHAMPION' : 'ELIMINATED'}</span>
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+      const btnRow = document.createElement('div');
+      btnRow.style.cssText = 'display:flex;gap:12px;margin-top:8px;';
+      const hubBtn = document.createElement('button');
+      hubBtn.textContent = 'Back to Hub';
+      hubBtn.style.cssText =
+        'padding:10px 20px;border-radius:12px;border:none;background:#f43f5e;color:#fff;font-weight:800;cursor:pointer;';
+      hubBtn.onclick = () => this.sdk?.exitToHub();
+      btnRow.appendChild(hubBtn);
+      this.podiumOverlay.appendChild(btnRow);
+      this.podiumOverlay.style.display = 'flex';
+    }
   }
 
   private getQualifyCount(): number {
@@ -459,7 +532,7 @@ export class StumbleGame implements PlatformGame {
 
       const statusEl = document.createElement('div');
       statusEl.style.cssText =
-        'display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:8px 16px;border-radius:12px;background:rgba(16,185,129,0.9);color:#fff;font-weight:900;font-size:18px;letter-spacing:1px;';
+        'display:none;position:absolute;top:48px;left:10px;padding:6px 12px;border-radius:10px;background:rgba(16,185,129,0.92);color:#fff;font-weight:900;font-size:13px;letter-spacing:0.5px;box-shadow:0 4px 12px rgba(0,0,0,0.3);';
       cell.appendChild(statusEl);
 
       this.hudLayer!.appendChild(cell);
@@ -518,6 +591,18 @@ export class StumbleGame implements PlatformGame {
         }
 
         stepStumblePhysics(this.racers, this.course, inputs, dt, this.raceTime, {
+          onPush: (racer, target) => {
+            if (!racer.isBot) this.sdk?.sendVibrate(racer.id, 35);
+            if (target && !target.isBot) this.sdk?.sendVibrate(target.id, [60, 20, 60]);
+          },
+          onLift: (racer, target) => {
+            if (!racer.isBot) this.sdk?.sendVibrate(racer.id, 45);
+            if (!target.isBot) this.sdk?.sendVibrate(target.id, 80);
+          },
+          onThrow: (racer, target) => {
+            if (!racer.isBot) this.sdk?.sendVibrate(racer.id, 55);
+            if (!target.isBot) this.sdk?.sendVibrate(target.id, [90, 30, 90]);
+          },
           onHit: (racer) => {
             if (!racer.isBot) this.sdk?.sendVibrate(racer.id, [70, 30, 70]);
           },
@@ -527,15 +612,22 @@ export class StumbleGame implements PlatformGame {
           onFinish: (racer) => {
             if (!racer.isBot) this.sdk?.sendVibrate(racer.id, [100, 50, 150]);
             const active = this.racers.filter((r) => !r.eliminated);
+            const finished = active.filter((r) => r.finished);
             const activeHumans = active.filter((r) => !r.isBot);
             const allHumansDone =
               activeHumans.length > 0 && activeHumans.every((r) => r.finished);
-            if (this.finishGraceTimer <= 0) {
-              this.finishGraceTimer = allHumansDone ? 4.0 : 14.0;
-            } else if (allHumansDone && this.finishGraceTimer > 4.0) {
-              this.finishGraceTimer = 4.0;
+            const qualifyReached = finished.length >= this.getQualifyCount();
+
+            if (qualifyReached) {
+              // Give 5s celebration delay so finished players can move & dance
+              if (this.finishGraceTimer <= 0 || this.finishGraceTimer > 5.0) {
+                this.finishGraceTimer = 5.0;
+              }
+            } else if (this.finishGraceTimer <= 0) {
+              this.finishGraceTimer = allHumansDone ? 5.0 : 14.0;
+            } else if (allHumansDone && this.finishGraceTimer > 5.0) {
+              this.finishGraceTimer = 5.0;
             }
-            this.checkRaceComplete(false);
           },
         });
 
@@ -595,6 +687,7 @@ export class StumbleGame implements PlatformGame {
         r.eliminated = true;
       }
     });
+    this.updateSkipButtonVisibility();
 
     if (!this.podiumOverlay) return;
 
@@ -695,6 +788,12 @@ export class StumbleGame implements PlatformGame {
       r.grounded = true;
       r.diveTimer = 0;
       r.diveCooldown = 0;
+      r.grabHoldTime = 0;
+      r.grabCooldown = 0;
+      r.pushAnimTimer = 0;
+      r.carryingId = null;
+      r.carriedById = null;
+      r.carriedTimer = 0;
       r.stunTimer = 0;
       r.invulnTimer = 0;
       r.checkpointIndex = 0;
@@ -716,6 +815,7 @@ export class StumbleGame implements PlatformGame {
     });
 
     this.updateRoundBanner();
+    this.updateSkipButtonVisibility();
     this.rebuildViewportHUD();
   }
 
@@ -774,6 +874,7 @@ export class StumbleGame implements PlatformGame {
     this.roundBannerEl = null;
     this.centerBanner = null;
     this.podiumOverlay = null;
+    this.skipBtn = null;
     this.container = null;
     this.sdk = null;
   }

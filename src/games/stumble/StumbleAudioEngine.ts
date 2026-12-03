@@ -6,6 +6,7 @@ export class StumbleAudioEngine implements GameAudioEngine {
   private muted = false;
   private prevJump = false;
   private prevDive = false;
+  private prevGrab = false;
 
   unlock(): void {
     if (!this.ctx && typeof AudioContext !== 'undefined') {
@@ -42,15 +43,20 @@ export class StumbleAudioEngine implements GameAudioEngine {
 
   updateFromController(frame: AudioFrameContext): void {
     const jumpDown = frame.input.drift;
-    const diveDown = frame.input.boost || frame.input.item;
+    const diveDown = frame.input.boost;
+    const grabDown = frame.input.item;
     if (jumpDown && !this.prevJump) {
       this.playTone(280, 560, 0.14, 'sine');
     }
     if (diveDown && !this.prevDive) {
       this.playTone(440, 210, 0.16, 'triangle');
     }
+    if (grabDown && !this.prevGrab) {
+      this.playTone(220, 120, 0.12, 'sawtooth');
+    }
     this.prevJump = jumpDown;
     this.prevDive = diveDown;
+    this.prevGrab = grabDown;
   }
 
   destroy(): void {

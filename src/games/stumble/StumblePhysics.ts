@@ -20,6 +20,13 @@ export interface StumbleRacer {
   grounded: boolean;
   prevJumpPressed: boolean;
   prevDivePressed: boolean;
+  prevGrabPressed: boolean;
+  grabHoldTime: number;
+  grabCooldown: number;
+  pushAnimTimer: number;
+  carryingId: string | null;
+  carriedById: string | null;
+  carriedTimer: number;
   diveTimer: number;
   diveCooldown: number;
   stunTimer: number;
@@ -45,6 +52,9 @@ export interface StumbleRacer {
 export interface StumbleEvents {
   onJump?: (racer: StumbleRacer) => void;
   onDive?: (racer: StumbleRacer) => void;
+  onPush?: (racer: StumbleRacer, target?: StumbleRacer) => void;
+  onLift?: (racer: StumbleRacer, target: StumbleRacer) => void;
+  onThrow?: (racer: StumbleRacer, target: StumbleRacer) => void;
   onHit?: (racer: StumbleRacer) => void;
   onBounce?: (racer: StumbleRacer) => void;
   onCheckpoint?: (racer: StumbleRacer, index: number) => void;
@@ -184,6 +194,13 @@ export function createBeanRacer(
     grounded: true,
     prevJumpPressed: false,
     prevDivePressed: false,
+    prevGrabPressed: false,
+    grabHoldTime: 0,
+    grabCooldown: 0,
+    pushAnimTimer: 0,
+    carryingId: null,
+    carriedById: null,
+    carriedTimer: 0,
     diveTimer: 0,
     diveCooldown: 0,
     stunTimer: 0,
@@ -299,8 +316,8 @@ export function stepStumblePhysics(
       continue;
     }
     r.mesh.visible = true;
-    if (r.finished) {
-      // Gentle celebration bounce
+    if (r.finished && r.isBot) {
+      // Bots celebrate in place after finishing
       r.vy += GRAVITY * dt;
       r.y += r.vy * dt;
       if (r.y < course.finishY) {
@@ -313,6 +330,8 @@ export function stepStumblePhysics(
     }
 
     r.diveCooldown = Math.max(0, r.diveCooldown - dt);
+    r.grabCooldown = Math.max(0, r.grabCooldown - dt);
+    r.pushAnimTimer = Math.max(0, r.pushAnimTimer - dt);
     r.invulnTimer = Math.max(0, r.invulnTimer - dt);
     if (r.stunTimer > 0) r.stunTimer = Math.max(0, r.stunTimer - dt);
     if (r.diveTimer > 0) r.diveTimer = Math.max(0, r.diveTimer - dt);
@@ -327,15 +346,143 @@ export function stepStumblePhysics(
     };
 
     const jumpPressed = input.drift;
-    const divePressed = input.boost || input.item;
+    const divePressed = input.boost;
+    const grabPressed = input.item;
+    const dancePressed = input.gas && input.brake;
     const jumpJustPressed = jumpPressed && !r.prevJumpPressed;
     const diveJustPressed = divePressed && !r.prevDivePressed;
+    const grabJustReleased = !grabPressed && r.prevGrabPressed;
     r.prevJumpPressed = jumpPressed;
     r.prevDivePressed = divePressed;
+    r.prevGrabPressed = grabPressed;
+
+    // If currently being carried by another player
+    if (r.carriedById) {
+      const carrier = racers.find((c) => c.id === r.carriedById);
+      if (!carrier || carrier.eliminated || carrier.finished || carrier.stunTimer > 0 || carrier.y < -8) {
+        if (carrier && carrier.carryingId === r.id) carrier.carryingId = null;
+        r.carriedById = null;
+      } else {
+        r.carriedTimer += dt;
+        r.x = carrier.x;
+        r.y = carrier.y + 1.85;
+        r.z = carrier.z;
+        r.vx = 0;
+        r.vy = 0;
+        r.vz = 0;
+        r.heading = carrier.heading;
+        r.grounded = false;
+        r.progress = Math.max(0, Math.min(1, -r.z / -course.finishZ));
+
+        // Struggle / break free with Jump or after 2.6s
+        if (jumpJustPressed || r.carriedTimer > 2.6) {
+          carrier.carryingId = null;
+          r.carriedById = null;
+          r.carriedTimer = 0;
+          r.vy = 9.5;
+          r.vx = (Math.random() - 0.5) * 6;
+          events.onJump?.(r);
+        }
+
+        // Wiggle animation while lifted
+        r.leftLeg.rotation.x = Math.sin(raceTime * 18) * 0.5;
+        r.rightLeg.rotation.x = -Math.sin(raceTime * 18) * 0.5;
+        r.leftArm.rotation.x = -Math.PI * 0.65;
+        r.rightArm.rotation.x = -Math.PI * 0.65;
+        r.mesh.position.set(r.x, r.y, r.z);
+        r.mesh.rotation.y = r.heading;
+        continue;
+      }
+    }
+
+    // Drop carried victim if carrier gets stunned
+    if (r.carryingId && r.stunTimer > 0) {
+      const victim = racers.find((v) => v.id === r.carryingId);
+      if (victim) {
+        victim.carriedById = null;
+        victim.vy = 5;
+      }
+      r.carryingId = null;
+    }
+
+    // Push & Lift/Throw logic using `item` button
+    if (grabPressed) {
+      r.grabHoldTime += dt;
+      if (!r.carryingId && r.grabCooldown <= 0 && r.stunTimer <= 0 && r.grabHoldTime >= 0.16) {
+        let closest: StumbleRacer | null = null;
+        let bestDist = 2.35;
+        for (const other of racers) {
+          if (other.id === r.id || other.eliminated || other.finished || other.carriedById || other.carryingId) {
+            continue;
+          }
+          if (Math.abs(other.y - r.y) > 1.6) continue;
+          const d = Math.hypot(other.x - r.x, other.z - r.z);
+          if (d < bestDist) {
+            bestDist = d;
+            closest = other;
+          }
+        }
+        if (closest) {
+          r.carryingId = closest.id;
+          closest.carriedById = r.id;
+          closest.carriedTimer = 0;
+          closest.diveTimer = 0;
+          events.onLift?.(r, closest);
+        }
+      }
+    } else if (grabJustReleased) {
+      if (r.carryingId) {
+        const victim = racers.find((v) => v.id === r.carryingId);
+        r.carryingId = null;
+        r.grabCooldown = 0.55;
+        if (victim) {
+          victim.carriedById = null;
+          victim.carriedTimer = 0;
+          const dirX = -Math.sin(r.heading);
+          const dirZ = -Math.cos(r.heading);
+          victim.vx = dirX * 16.5;
+          victim.vz = dirZ * 16.5;
+          victim.vy = 10.5;
+          victim.grounded = false;
+          victim.stunTimer = 0.5;
+          events.onThrow?.(r, victim);
+        }
+      } else if (r.grabHoldTime < 0.28 && r.grabCooldown <= 0 && r.stunTimer <= 0) {
+        // Quick tap: Push nearby players away!
+        r.pushAnimTimer = 0.25;
+        r.grabCooldown = 0.42;
+        const dirX = -Math.sin(r.heading);
+        const dirZ = -Math.cos(r.heading);
+        let pushedSomeone = false;
+        for (const other of racers) {
+          if (other.id === r.id || other.eliminated || other.finished || other.carriedById) continue;
+          if (Math.abs(other.y - r.y) > 1.6) continue;
+          const dx = other.x - r.x;
+          const dz = other.z - r.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 2.6) {
+            const inv = d > 0.01 ? 1 / d : 1;
+            other.vx = (dx * inv * 0.6 + dirX * 0.4) * 15.5;
+            other.vz = (dz * inv * 0.6 + dirZ * 0.4) * 15.5;
+            other.vy = 6.2;
+            other.grounded = false;
+            other.stunTimer = 0.42;
+            pushedSomeone = true;
+            events.onPush?.(r, other);
+          }
+        }
+        if (!pushedSomeone) {
+          events.onPush?.(r, undefined);
+        }
+      }
+      r.grabHoldTime = 0;
+    } else {
+      r.grabHoldTime = 0;
+    }
 
     if (r.stunTimer <= 0 && r.diveTimer <= 0) {
       const moveX = input.steer;
-      const moveZ = (input.gas ? -1 : 0) + (input.brake ? 1 : 0);
+      const moveZ = dancePressed ? 0 : (input.gas ? -1 : 0) + (input.brake ? 1 : 0);
       const mag = Math.hypot(moveX, moveZ);
       const nx = mag > 1 ? moveX / mag : moveX;
       const nz = mag > 1 ? moveZ / mag : moveZ;
@@ -538,14 +685,17 @@ export function stepStumblePhysics(
     }
 
     // Finish line
-    if (r.z <= course.finishZ && r.y >= course.finishY - 1.5) {
+    if (!r.finished && r.z <= course.finishZ && r.y >= course.finishY - 1.5) {
       r.finished = true;
       r.finishTime = raceTime;
+      r.respawnX = 0;
+      r.respawnY = course.finishY + 0.6;
+      r.respawnZ = course.finishZ;
       events.onFinish?.(r);
     }
 
     // Progress (0..1)
-    r.progress = Math.max(0, Math.min(1, -r.z / -course.finishZ));
+    r.progress = r.finished ? 1 : Math.max(0, Math.min(1, -r.z / -course.finishZ));
 
     // Character limb & body animations
     const horizSpeed = Math.hypot(r.vx, r.vz);
@@ -556,13 +706,22 @@ export function stepStumblePhysics(
       r.bodyGroup.rotation.x = Math.sin(raceTime * 24) * 0.35;
       r.bodyGroup.rotation.z = Math.cos(raceTime * 20) * 0.35;
       r.bodyGroup.position.y = 0;
+    } else if (dancePressed) {
+      r.bodyGroup.rotation.x = Math.sin(raceTime * 10) * 0.14;
+      r.bodyGroup.rotation.z = Math.sin(raceTime * 14) * 0.28;
+      r.bodyGroup.position.y = Math.abs(Math.sin(raceTime * 14)) * 0.22;
     } else {
       r.bodyGroup.rotation.x = 0;
       r.bodyGroup.rotation.z = 0;
       r.bodyGroup.position.y = 0;
     }
 
-    if (r.grounded && horizSpeed > 0.6 && r.diveTimer <= 0) {
+    if (dancePressed && r.diveTimer <= 0 && r.stunTimer <= 0) {
+      r.leftArm.rotation.x = -Math.PI * 0.75 + Math.sin(raceTime * 16) * 0.55;
+      r.rightArm.rotation.x = -Math.PI * 0.75 - Math.sin(raceTime * 16) * 0.55;
+      r.leftLeg.rotation.x = Math.sin(raceTime * 14) * 0.35;
+      r.rightLeg.rotation.x = -Math.sin(raceTime * 14) * 0.35;
+    } else if (r.grounded && horizSpeed > 0.6 && r.diveTimer <= 0) {
       r.runCycle += horizSpeed * dt * 1.6;
       const swing = Math.sin(r.runCycle) * 0.65;
       r.leftLeg.rotation.x = swing;
@@ -574,6 +733,14 @@ export function stepStumblePhysics(
       r.rightLeg.rotation.x = 0;
       r.leftArm.rotation.x = r.grounded ? 0 : -0.7;
       r.rightArm.rotation.x = r.grounded ? 0 : -0.7;
+    }
+
+    if (r.carryingId) {
+      r.leftArm.rotation.x = -Math.PI * 0.9;
+      r.rightArm.rotation.x = -Math.PI * 0.9;
+    } else if (r.pushAnimTimer > 0) {
+      r.leftArm.rotation.x = -Math.PI * 0.55;
+      r.rightArm.rotation.x = -Math.PI * 0.55;
     }
 
     r.mesh.position.set(r.x, r.y, r.z);
